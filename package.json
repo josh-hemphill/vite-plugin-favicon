@@ -42,7 +42,7 @@
     "parse5": "^7.3.0"
   },
   "devDependencies": {
-    "esbuild": "^0.27.0",
+    "esbuild": "^0.28.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "~5.9.3",
