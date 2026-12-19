@@ -1,3 +1,10 @@
+## 2.0.1
+
+- Update `@jo-hemphill/favigen` to 2.0.2. Rendering fixes can change icon hashes. Deploy generated icons and HTML together.
+- Document how to include generated icon links in Laravel Blade and Rails ERB templates using `inject: false` and `htmlFragment`.
+- Expand Vite 7 and 8 tests for backend builds, relative links, development proxies and conflicting output paths. Verify the installed renderer version in packed npm consumers.
+- Update development tooling and group routine npm dependency updates.
+
 ## 2.0.0
 
 - Generate browser and Apple touch icons with `@jo-hemphill/favigen` 2.0.0 from the npm registry, including filesystem-backed render caching.
