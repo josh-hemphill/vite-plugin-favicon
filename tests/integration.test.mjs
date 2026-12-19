@@ -312,6 +312,65 @@ for (const name of fixtureNames) {
     }
   })
 
+  test(`${major} writes backend links relative to the consuming page without an HTML entry`, async (t) => {
+    const { root } = await fixture(t, { 'index.html': undefined, 'entry.js': 'console.log("client")' })
+    const htmlFragment = { file: 'meta/icons.html', referrerFile: 'shop/help/index.html' }
+    const page = new URL(htmlFragment.referrerFile, 'https://shop.example/')
+    for (const manifest of [false, { mode: 'basic', name: 'Shop' }]) {
+      await vite.build(setup(vite, root, {
+        base: './', plugins: [favicons({ inject: false, htmlFragment, manifest })],
+        build: { rollupOptions: { input: join(root, 'entry.js') } },
+      }))
+      const tags = links(await readFile(join(root, 'dist', htmlFragment.file), 'utf8'))
+      assert.equal(tags.filter(({ rel }) => rel === 'manifest').length, manifest ? 1 : 0)
+      assert.equal(tags.filter(({ rel }) => rel === 'icon').length, 3)
+      assert.equal(tags.filter(({ rel }) => rel === 'apple-touch-icon').length, 1)
+      for (const tag of tags) {
+        assert.match(tag.href, /^\.\.\/\.\.\//)
+        const bytes = await readFile(join(root, 'dist', new URL(tag.href, page).pathname))
+        if (tag.rel === 'manifest') assert.equal(JSON.parse(bytes).name, 'Shop')
+        else verifyIcon(bytes, tag)
+      }
+    }
+  })
+
+  test(`${major} keeps authored HTML intact and only emits a fragment on request`, async (t) => {
+    const authored = '<link rel="icon" href="https://example.org/icon.png">'
+    const { root } = await fixture(t, { 'index.html': html(authored) })
+    const build = (options) => vite.build(setup(vite, root, {
+      plugins: [favicons({ inject: false, ...options })], build: { write: false },
+    }))
+    const fragment = { file: 'meta/icons.html', referrerFile: 'index.html' }
+    for (const htmlFragment of [undefined, fragment]) {
+      const result = await build({ htmlFragment })
+      const page = emitted(result, 'index.html').source.toString()
+      assert.ok(page.includes(authored))
+      assert.equal(links(page).length, 1)
+      const pages = result.output.filter(({ fileName }) => fileName.endsWith('.html'))
+      assert.equal(pages.length, htmlFragment ? 2 : 1)
+      if (htmlFragment) assert.equal(links(emitted(result, fragment.file).source).length, 4)
+    }
+    await assert.rejects(() => build({ publicPath: '/icons/' }), /publicPath: use Vite base/)
+    await assert.rejects(() => build({ outputPath: 'icons' }), /outputPath: use outputDir/)
+    for (const key of ['file', 'referrerFile']) {
+      await assert.rejects(() => build({ htmlFragment: { ...fragment, [key]: '../outside.html' } }),
+        new RegExp('htmlFragment[.]' + key + ' must be a portable'))
+    }
+  })
+
+  test(`${major} rejects fragment collisions with public, bundle and plugin outputs`, async (t) => {
+    const { root } = await fixture(t, { 'public/meta/icons.html': 'owned' })
+    const build = (file, options = {}) => vite.build(setup(vite, root, {
+      plugins: [favicons({ inject: false, htmlFragment: { file, referrerFile: 'index.html' }, ...options })],
+      build: { write: false },
+    }))
+    await assert.rejects(() => build('meta/icons.html'), /conflicts with public file/)
+    await assert.rejects(() => build('index.html'), /already claimed/)
+    await assert.rejects(() => build('favicon.ico', { rootIco: true }), /conflicts with the root ICO/)
+    await assert.rejects(() => build('manifest.webmanifest', { manifest: { mode: 'basic', name: 'Shop' } }),
+      /conflicts with the built-in manifest/)
+  })
+
   test(`${major} joins CDN icons to same-origin launch and scope and serves the backend fragment`, async (t) => {
     const { root } = await fixture(t, { 'entry.js': 'console.log("client app")' })
     const buildOptions = (appBase, startUrl) => ({
@@ -341,8 +400,16 @@ for (const name of fixtureNames) {
     await new Promise((done) => proxy.listen(0, '127.0.0.1', done))
     t.after(() => new Promise((done) => { proxy.close(done); proxy.closeAllConnections() }))
     const origin = 'http://127.0.0.1:' + proxy.address().port
-    const fragment = await (await fetch(origin + '/brand/meta/icons.html')).text()
-    for (const { href } of links(fragment)) assert.equal((await fetch(origin + href)).status, 200)
+    const response = await fetch(origin + '/brand/meta/icons.html')
+    assert.equal(response.status, 200)
+    const tags = links(await response.text())
+    assert.ok(tags.some(({ rel }) => rel === 'icon'))
+    assert.ok(tags.some(({ rel }) => rel === 'manifest'))
+    for (const { href } of tags) {
+      const asset = await fetch(origin + href)
+      assert.equal(asset.status, 200)
+      assert.match(asset.headers.get('content-type'), /^(image\/|application\/(manifest\+)?json)/)
+    }
 
     const configs = setup(vite, root, {
       base: 'https://cdn.example/brand/',
@@ -409,11 +476,13 @@ for (const name of fixtureNames) {
     const after = links(emitted(await build([favicons(config)]), 'index.html').source)
     assert.notEqual(after.find(({ rel }) => rel === 'icon').href, before.find(({ rel }) => rel === 'icon').href)
     assert.equal(after.find(({ rel }) => rel === 'apple-touch-icon').href, before.find(({ rel }) => rel === 'apple-touch-icon').href)
-    const plugins = () => [favicons({ source: 'missing.svg' })]
+    const plugins = () => [favicons({
+      source: 'missing.svg', htmlFragment: { file: 'meta/icons.html', referrerFile: 'index.html' },
+    })]
     for (const config of [{ ssr: 'entry.js' }, { lib: { entry: 'entry.js', formats: ['es'] } }]) {
       const result = await build(plugins(), config)
       for (const output of [result].flat()) {
-        assert.ok(output.output.every(({ fileName }) => !fileName.includes('favicons')))
+        assert.ok(output.output.every(({ fileName }) => !fileName.includes('favicons') && fileName !== 'meta/icons.html'))
       }
     }
   })

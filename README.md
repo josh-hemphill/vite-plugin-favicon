@@ -55,7 +55,43 @@ The basic helper enables the `pwa` profile by default and emits one `manifest.we
 
 Use `profile: 'pwa'` with the default `manifest: false` when a companion such as Vite PWA emits the manifest. A companion that needs the generated icon URLs can read `plugin.api.favigen` from the `vite-plugin-favicon` producer in `configResolved`. In dev, await `getDevIcons()`. In build, put the companion after the producer in normal plugin order. Call `resolveBuildIcons({ referrerFile, readAsset })` in its post-ordered `generateBundle` before the plugin’s post-enforced validator. Pass the output-relative path of the companion’s manifest as `referrerFile` and read the current asset bytes from the bundle. A companion can declare `plugin.api.favigenManifest = { version: 1, owner: 'name' }` to detect a competing manifest owner. See the [companion example](docs/vite-favicon-plan.md#manifest-and-backend-integrations).
 
-For backend templates, use `inject: false` with `htmlFragment: { file: 'meta/favicon-links.html', referrerFile: 'index.html' }`. Set the referrer to the intended document path in a relative-base build. When serving a backend on a separate dev origin, proxy the managed routes to Vite or set the icon URLs’ origin in your integration.
+### Laravel and Rails templates
+
+Use `inject: false` to leave your HTML alone. Add `htmlFragment` to generate a partial containing the icon links and, if enabled, the basic manifest link. This works with a JavaScript-only client entry.
+
+```ts
+import { defineConfig } from 'vite'
+import { ViteFaviconsPlugin as favicons } from 'vite-plugin-favicon'
+
+export default defineConfig({
+  base: '/build/',
+  publicDir: false,
+  build: { outDir: 'public/build', rollupOptions: { input: 'src/main.js' } },
+  plugins: [favicons({
+    source: './src/brand.svg',
+    inject: false,
+    htmlFragment: { file: 'meta/icons.html', referrerFile: 'index.html' },
+  })],
+})
+```
+
+Deploy `public/build/meta/icons.html` with the icons from the same build. Include it inside the layout’s `<head>` using one of the following examples. Both render raw HTML, so read only a trusted build artifact at a fixed path.
+
+**Laravel Blade**
+
+```blade
+{!! file_get_contents(public_path('build/meta/icons.html')) !!}
+```
+
+**Rails ERB**
+
+```erb
+<%= raw File.read(Rails.public_path.join("build", "meta", "icons.html")) %>
+```
+
+In development, Vite serves the partial over HTTP without writing a file. Have the backend fetch `/build/meta/icons.html` from your configured Vite server when rendering the layout. Proxy the linked `/build/` asset requests to Vite too, preserving the prefix. Skip the filesystem include in this mode.
+
+The root-relative base above works across routes. With `base: './'`, set `referrerFile` to the consuming document’s output path. For example, `shop/help/index.html` needs links starting with `../../` even when the partial lives in `meta/`. Use a shared root-relative base if the layout serves pages at different depths.
 
 ## Upgrading from 1.0.8
 
@@ -68,7 +104,7 @@ For backend templates, use `inject: false` with `htmlFragment: { file: 'meta/fav
 | Automatically generated manifest or hardcoded URLs | Enable basic mode or configure a manifest owner. Use the generated links or companion API for content-digested paths. |
 | Vite below 7.3 or Node below 22.12 | Stay on 1.x while upgrading the application. |
 
-The plugin uses the published [`@jo-hemphill/favigen` 2.0.0](https://www.npmjs.com/package/@jo-hemphill/favigen/v/2.0.0). It processes raster images with Jimp and uses WebAssembly codecs for SVG and WebP. The plugin loads Favigen through Vite’s async configuration hook, so CommonJS Vite configs can still call the plugin factory directly.
+The plugin uses the published [`@jo-hemphill/favigen` 2.0.2](https://www.npmjs.com/package/@jo-hemphill/favigen/v/2.0.2). It processes raster images with Jimp and uses WebAssembly codecs for SVG and WebP. The plugin loads Favigen through Vite’s async configuration hook, so CommonJS Vite configs can still call the plugin factory directly.
 
 ## Verify locally
 
