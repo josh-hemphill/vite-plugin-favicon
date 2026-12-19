@@ -68,7 +68,7 @@ For backend templates, use `inject: false` with `htmlFragment: { file: 'meta/fav
 | Automatically generated manifest or hardcoded URLs | Enable basic mode or configure a manifest owner. Use the generated links or companion API for content-digested paths. |
 | Vite below 7.3 or Node below 22.12 | Stay on 1.x while upgrading the application. |
 
-The plugin uses the published [`@jo-hemphill/favigen` 2.0.0](https://www.npmjs.com/package/@jo-hemphill/favigen/v/2.0.0). It processes raster images with Jimp and uses WebAssembly codecs for SVG and WebP. The plugin loads Favigen through Vite’s async configuration hook, so CommonJS Vite configs can still call the plugin factory directly.
+The plugin uses the published [`@jo-hemphill/favigen` 2.0.2](https://www.npmjs.com/package/@jo-hemphill/favigen/v/2.0.2). It processes raster images with Jimp and uses WebAssembly codecs for SVG and WebP. The plugin loads Favigen through Vite’s async configuration hook, so CommonJS Vite configs can still call the plugin factory directly.
 
 ## Verify locally
 

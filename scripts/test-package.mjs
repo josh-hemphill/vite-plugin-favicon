@@ -47,6 +47,7 @@ try {
     const plugin = consumerLock.packages['node_modules/vite-plugin-favicon']
     const installedRenderer = consumerLock.packages[rendererPath]
     assert.equal(plugin.dependencies[rendererName], rendererVersion)
+    assert.equal(installedRenderer.version, rendererVersion)
     assert.equal(installedRenderer.resolved, renderer.resolved)
     assert.equal(installedRenderer.integrity, renderer.integrity)
     assert.equal(consumerLock.packages['node_modules/favigen'], undefined)
